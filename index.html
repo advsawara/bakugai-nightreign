@@ -900,6 +900,19 @@ button.boss-bar-value.on{cursor:pointer}
   .boss-bar-hint{display:none}
   .cand-main{gap:12px}
   .day2{flex:1 1 100%}
+  /* Phone boss panels stack in the page flow and must take
+     their full content height so the page scrolls through
+     候補 (2日目 chips) and then 襲撃 / 突発. The desktop
+     flex:1 1 0 sizing plus the Fluent overflow:hidden made
+     each panel's automatic minimum height 0, so the panels
+     collapsed to the leftover viewport height and clipped
+     every row below the fold -- on a phone only the 1日目
+     grid could be reached. flex:none + visible overflow
+     restores content height; rows already size to content. */
+  .boss-lower{flex:none;height:auto}
+  .boss-panel,.boss-panel.cand,.boss-panel.evt{
+    flex:none;height:auto;overflow:visible}
+  .boss-rows{flex:none;height:auto;min-height:0}
 }
 
 </style>
