@@ -856,6 +856,52 @@ button.cand-row,button.evt-row{border-radius:0}
   .boss-cell .name{font-size:14px;line-height:18px}
 }
 
+/* ============================================================
+   2日目ボス絞り込み: candidate rows are no longer one big
+   button (buttons cannot nest). The nightlord name + weakness
+   is the resist-switch button; each 2日目 boss name is its own
+   44px chip button that filters the nightlord candidates,
+   white-filled while selected, re-tap to clear. Chips may wrap
+   to a second line, so candidate rows grow past the old 64px
+   cap and the panel scrolls instead of clipping a chip.
+   ============================================================ */
+.cand-row{cursor:default}
+.cand-main{display:flex;align-items:center;gap:16px;flex:none;
+  min-height:44px;padding:0;text-align:left;border-radius:var(--radius-m)}
+.cand-main:hover .nightlord{text-decoration:underline;
+  text-underline-offset:3px}
+/* Tighter name/weakness columns than the old text rows, so the
+   chips get the width and stay on one line at desktop widths. */
+.cand-main .nightlord{min-width:96px}
+.cand-main .weak{min-width:80px}
+.cand-summary{font-size:12px;line-height:16px;font-weight:600;
+  color:var(--dim)}
+.day2{display:flex;align-items:center;flex-wrap:wrap;gap:4px;
+  flex:1 1 auto;min-width:0}
+.day2 .d2label{margin-right:4px}
+.day2-chip{display:inline-flex;align-items:center;min-height:44px;
+  padding:0 12px;background:var(--layer3);
+  border:1px solid var(--line-strong);border-radius:var(--radius-m);
+  color:var(--text);font-size:14px;line-height:20px;font-weight:600;
+  white-space:nowrap}
+.day2-chip:hover{background:#292929}
+.day2-chip:active{background:var(--layer2)}
+.day2-chip .warn{color:var(--danger);font-weight:700;margin-left:2px}
+.day2-chip.on{background:var(--accent);border-color:var(--accent);
+  color:var(--accent-text)}
+.day2-chip.on:hover{background:#d6d6d6}
+button.boss-bar-value{cursor:default}
+button.boss-bar-value.on{cursor:pointer}
+@media (min-width:1101px){
+  .cand-row{max-height:none}
+}
+@media (max-width:1100px){
+  /* Room for the 2日目 pick in the boss bar's first row. */
+  .boss-bar-hint{display:none}
+  .cand-main{gap:12px}
+  .day2{flex:1 1 100%}
+}
+
 </style>
 </head>
 <body>
@@ -870,6 +916,8 @@ button.cand-row,button.evt-row{border-radius:0}
       <span class="filters-label">1日目ボス</span>
       <span class="boss-bar-value on" id="bossBarBoss"></span>
       <span class="boss-bar-hint">押して選択</span>
+      <span class="filters-label">2日目</span>
+      <button type="button" class="boss-bar-value" id="bossBarDay2">なし</button>
       <span class="filter-sep" aria-hidden="true"></span>
       <span class="filters-label">襲撃</span>
       <span class="boss-bar-value" id="bossBarRaid">なし</span>
@@ -892,7 +940,7 @@ button.cand-row,button.evt-row{border-radius:0}
         <div class="boss-result" id="bossResult"></div>
         <div class="boss-rows" id="candRows"></div>
         <div class="resist" id="resistBox"></div>
-        <p class="boss-note"><span class="warn">※</span>の2日目ボスは<b>ナメレス</b>の場合も注意。候補タップで耐性切替（％はマイナスほど通る／状態は初回蓄積値）。</p>
+        <p class="boss-note"><span class="warn">※</span>の2日目ボスは<b>ナメレス</b>の場合も注意。2日目ボス名タップで絞り込み（再タップで解除）、夜の王名タップで耐性切替（％はマイナスほど通る／状態は初回蓄積値）。</p>
       </section>
       <section class="boss-panel evt" id="raidPanel">
         <div class="sec-head"><h2>襲撃イベント</h2><span class="sec-no">押して絞り込み</span></div>
@@ -1458,21 +1506,32 @@ function resistHTML(name){
 var RAID = [["忌み鬼",["エデレ","グノスター","ナメレス"]],["知性の蟲",["マリス","リブラ","ナメレス"]],["兆し",["グノスター","カリゴ","ナメレス"]],["調律の魔物",["フルゴール","カリゴ","ナメレス"]]];
 var SUDDEN = [["歩く霊廟",["マリス","カリゴ"]],["隕石",["グラディウス","エデレ","カリゴ"]],["狂い火",["グノスター","リブラ"]],["古の魔術師塔",["グノスター","リブラ"]],["夜の勢力",["グラディウス","マリス","フルゴール"]],["新たなる脅威",["エデレ","フルゴール"]]];
 
-function day2HTML(names){
+/* Each 2日目 boss name is a toggle chip: tapping it filters the
+   nightlord candidates to the rows that boss appears in (see
+   day2FilterSet), tapping it again clears the filter. The chip
+   keeps its ※ mark; selection identity is the bare boss name,
+   so the same boss in two rows highlights in both. */
+function day2HTML(names,selected){
   return names.map(function(n){
     var warn=n.slice(-1)==="※";
-    return "<b>"+esc(warn?n.slice(0,-1):n)+"</b>"+(warn?'<span class="warn">※</span>':"");
-  }).join('<span class="sep">/</span>');
+    var name=warn?n.slice(0,-1):n;
+    return '<button type="button" class="day2-chip'
+      +(name===selected?" on":"")+'" data-day2="'+esc(name)
+      +'" aria-pressed="'+(name===selected)+'">'+esc(name)
+      +(warn?'<span class="warn">※</span>':"")+"</button>";
+  }).join("");
 }
 var bossGrid=document.getElementById("bossGrid");
 /* Filtering: 夜の王 candidates = (1日目ボスの行の夜の王 + ナメレス)
-   intersected with the selected 襲撃 / 突発 event candidate lists.
-   ナメレス is always a possibility from the day-1 boss alone: a ※ day-2
-   boss can still be ナメレス, and any pattern outside the chart is
-   ナメレス. Every 襲撃 list contains ナメレス, so a raid can eliminate
-   named nightlords but never ナメレス; 突発 lists exclude it, matching
+   intersected with the selected 2日目ボス / 襲撃 / 突発 candidate
+   lists. ナメレス is always a possibility from the day-1 boss
+   alone: a ※ day-2 boss can still be ナメレス, and any pattern
+   outside the chart is ナメレス. Every 襲撃 list contains
+   ナメレス, so a raid can eliminate named nightlords but never
+   ナメレス; 突発 lists exclude it, matching
    "突発イベントが起こった場合はナメレスではない". */
-var bossState={idx:0,raid:-1,sudden:-1,bossPicked:false,evtPicked:false,resist:null};
+var bossState={idx:0,raid:-1,sudden:-1,day2:null,
+  bossPicked:false,evtPicked:false,resist:null};
 /* Guided jump between the two selections: tapping a boss moves to the
    event panels, tapping an event first moves back to the boss grid --
    but only while the other side is still unpicked, so changing a
@@ -1500,6 +1559,34 @@ function eventFilterSet(){
     set=set?set.filter(function(n){return sud.indexOf(n)>=0;}):sud.slice();
   }
   return set;
+}
+/* Nightlords a selected 2日目 boss can still mean for day-1 boss
+   b: every row of b listing that boss (the same day-2 boss can
+   sit in two rows, e.g. 神肌のふたり for マリス and カリゴ),
+   plus ナメレス when any listing carries ※ ("※の2日目ボスは
+   ナメレスの場合も注意") or when b has no such row at all --
+   a day-1 + day-2 pairing outside the chart is the ナメレス
+   pattern. Intersecting with 突発 (which excludes ナメレス)
+   can then legitimately leave 該当なし. */
+function day2FilterSet(b){
+  if(!bossState.day2) return null;
+  var set=[],warn=false;
+  b.rows.forEach(function(r){
+    r[0].forEach(function(n){
+      var w=n.slice(-1)==="※";
+      if((w?n.slice(0,-1):n)===bossState.day2){
+        if(w) warn=true;
+        if(set.indexOf(r[1])<0) set.push(r[1]);
+      }
+    });
+  });
+  if((warn||!set.length)&&set.indexOf("ナメレス")<0) set.push("ナメレス");
+  return set;
+}
+function intersectSets(a,b){
+  if(!a) return b;
+  if(!b) return a;
+  return a.filter(function(n){return b.indexOf(n)>=0;});
 }
 function evtRowsHTML(rows,selected,bossSet,remaining){
   var html='<button type="button" class="evt-row none-row'+(selected<0?" on":"")
@@ -1535,26 +1622,46 @@ function bindEvtRows(id,key){
 function renderBoss(){
   var b=BOSS[bossState.idx];
   var bossSet=bossCandidates(b);
-  var filter=eventFilterSet();
+  var evtFilter=eventFilterSet();
+  var d2Filter=day2FilterSet(b);
+  var filter=intersectSets(evtFilter,d2Filter);
   var remaining=filter
     ?bossSet.filter(function(n){return filter.indexOf(n)>=0;})
     :bossSet.slice();
+  /* Candidates before the event picks, for the event rows'
+     overlap / out styling: the day-2 pick already narrows them. */
+  var preEventSet=d2Filter
+    ?bossSet.filter(function(n){return d2Filter.indexOf(n)>=0;})
+    :bossSet;
 
   bossGrid.querySelectorAll(".boss-cell").forEach(function(c,i){
     c.classList.toggle("on",i===bossState.idx);
     c.setAttribute("aria-pressed",i===bossState.idx?"true":"false");
-    var excluded=!!filter&&i<BOSS.length
-      &&!bossCandidates(BOSS[i]).some(function(n){return filter.indexOf(n)>=0;});
+    /* A day-1 boss is dimmed only when no nightlord of theirs
+       survives every active filter; the day-2 set is recomputed
+       per boss, since ※ / chart coverage differ by row. */
+    var cellFilter=i<BOSS.length
+      ?intersectSets(evtFilter,day2FilterSet(BOSS[i])):null;
+    var excluded=!!cellFilter
+      &&!bossCandidates(BOSS[i]).some(function(n){
+        return cellFilter.indexOf(n)>=0;});
     c.classList.toggle("excluded",excluded);
   });
 
   var summary=[];
+  if(bossState.day2) summary.push("2日目："+bossState.day2);
   if(bossState.raid>=0) summary.push("襲撃："+RAID[bossState.raid][0]);
   if(bossState.sudden>=0) summary.push("突発："+SUDDEN[bossState.sudden][0]);
   document.getElementById("candTitle").innerHTML="1日目："+esc(b.name)
-    +(summary.length?' <span class="sec-no">＋ '+esc(summary.join(" ＋ "))+"</span>":"");
+    +(summary.length?' <span class="cand-summary">＋ '+esc(summary.join(" ＋ "))+"</span>":"");
   /* Header toolbar mirror of the current picks (boss side). */
   document.getElementById("bossBarBoss").textContent=b.name;
+  var barDay2=document.getElementById("bossBarDay2");
+  barDay2.textContent=bossState.day2?bossState.day2+" ×":"なし";
+  barDay2.classList.toggle("on",!!bossState.day2);
+  barDay2.setAttribute("aria-label",bossState.day2
+    ?"2日目ボス "+bossState.day2+" の絞り込みを解除"
+    :"2日目ボスの絞り込みなし");
   var barRaid=document.getElementById("bossBarRaid");
   barRaid.textContent=bossState.raid>=0?RAID[bossState.raid][0]:"なし";
   barRaid.classList.toggle("on",bossState.raid>=0);
@@ -1587,41 +1694,60 @@ function renderBoss(){
     ?bossState.resist:(remaining.length?remaining[0]:bossSet[0]);
   var rowsHTML=b.rows.map(function(r){
     var excluded=!!filter&&remaining.indexOf(r[1])<0;
-    return '<button type="button" class="cand-row'+(excluded?" excluded":"")
-      +(r[1]===resistName?" on":"")+'" data-name="'+esc(r[1])
+    return '<div class="cand-row'+(excluded?" excluded":"")
+      +(r[1]===resistName?" on":"")+'">'
+      +'<button type="button" class="cand-main" data-name="'+esc(r[1])
       +'" aria-pressed="'+(r[1]===resistName)+'">'
       +'<span class="nightlord">'+esc(r[1])+'</span>'
-      +weakHTML(r[1])
-      +'<span class="day2"><span class="d2label">2日目</span>'+day2HTML(r[0])+"</span></button>";
+      +weakHTML(r[1])+"</button>"
+      +'<span class="day2"><span class="d2label">2日目</span>'
+      +day2HTML(r[0],bossState.day2)+"</span></div>";
   }).join("");
   var namelessKept=remaining.indexOf("ナメレス")>=0;
-  rowsHTML+='<button type="button" class="cand-row nameless'
+  rowsHTML+='<div class="cand-row nameless'
     +(filter&&namelessKept?" kept":"")
     +(filter&&!namelessKept?" excluded":"")
-    +(resistName==="ナメレス"?" on":"")+'" data-name="ナメレス"'
+    +(resistName==="ナメレス"?" on":"")+'">'
+    +'<button type="button" class="cand-main" data-name="ナメレス"'
     +' aria-pressed="'+(resistName==="ナメレス")+'">'
     +'<span class="nightlord">ナメレス</span>'
-    +weakHTML("ナメレス")
+    +weakHTML("ナメレス")+"</button>"
     +'<span class="day2"><span class="d2label">条件</span><b>上記以外のパターン</b>'
     +(hasWarn?'<span class="sep">/</span><b>※</b>の2日目ボス':"")
-    +"</span></button>";
+    +"</span></div>";
   document.getElementById("candRows").innerHTML=rowsHTML;
   document.getElementById("resistBox").innerHTML=resistHTML(resistName);
-  document.getElementById("candRows").querySelectorAll(".cand-row")
+  document.getElementById("candRows").querySelectorAll(".cand-main")
     .forEach(function(btn){
       btn.addEventListener("click",function(){
         bossState.resist=btn.dataset.name;
         renderBoss();
       });
     });
+  document.getElementById("candRows").querySelectorAll(".day2-chip")
+    .forEach(function(chip){
+      chip.addEventListener("click",function(){
+        var name=chip.dataset.day2;
+        bossState.day2=(bossState.day2===name)?null:name;
+        bossState.resist=null;
+        renderBoss();
+      });
+    });
 
   document.getElementById("raidRows").innerHTML=
-    evtRowsHTML(RAID,bossState.raid,bossSet,remaining);
+    evtRowsHTML(RAID,bossState.raid,preEventSet,remaining);
   document.getElementById("suddenRows").innerHTML=
-    evtRowsHTML(SUDDEN,bossState.sudden,bossSet,remaining);
+    evtRowsHTML(SUDDEN,bossState.sudden,preEventSet,remaining);
   bindEvtRows("raidRows","raid");
   bindEvtRows("suddenRows","sudden");
 }
+/* The bar's 2日目 value doubles as the clear button, for when
+   the selected chip is not on screen (e.g. after changing the
+   day-1 boss to one whose rows do not list that day-2 boss). */
+document.getElementById("bossBarDay2").addEventListener("click",function(){
+  if(!bossState.day2) return;
+  bossState.day2=null; bossState.resist=null; renderBoss();
+});
 BOSS.forEach(function(b,i){
   var btn=document.createElement("button");
   btn.className="icon-cell boss-cell";
@@ -1634,8 +1760,10 @@ BOSS.forEach(function(b,i){
        first); candidate taps keep the scroll where it is. */
     var candPanel=document.querySelector(".boss-panel.cand");
     if(candPanel) candPanel.scrollTop=0;
-    if(!bossState.evtPicked)
-      jumpGuide(document.getElementById("raidPanel"));
+    /* Land on the candidate panel, not past it: the 2日目 chips
+       there are the next thing to tap, events follow below. */
+    if(!bossState.evtPicked&&!bossState.day2)
+      jumpGuide(candPanel);
   });
   bossGrid.appendChild(btn);
 });
