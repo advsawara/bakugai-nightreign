@@ -762,6 +762,100 @@ button.cand-row,button.evt-row{border-radius:0}
   .detail-title{font-size:16px;line-height:22px}
 }
 
+/* ============================================================
+   Short-window fix: nothing may shrink below its content and
+   spill over the next block. Rows keep their natural height
+   (44px minimum) and the panel / list scrolls instead, so at
+   640px, 500px or 400px viewport height the candidate rows,
+   resistance strip, event rows and notes can never overlap.
+   The boss grid stays fully visible (its images crop, names
+   and notes never do); merchant cells behave the same way,
+   and the detail lists scroll inside their panels.
+   ============================================================ */
+@media (min-width:1101px){
+  .boss-panel{overflow-y:auto;overflow-x:hidden;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;scrollbar-color:#525252 transparent}
+  .boss-panel>.sec-head{position:sticky;top:0;z-index:3}
+  .boss-rows{flex:1 0 auto}
+  .cand-row,.evt-row{flex:1 0 auto;min-height:44px;max-height:64px;
+    overflow:hidden}
+  .boss-result,.resist,.boss-note{flex:0 0 auto}
+  .entries{overflow-y:auto;overflow-x:hidden;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;scrollbar-color:#525252 transparent}
+  .entry{flex:1 0 auto}
+  #iconGrid{overflow-y:auto;overflow-x:hidden;
+    overscroll-behavior:contain;
+    grid-template-rows:repeat(var(--rows,2),minmax(148px,1fr));
+    scrollbar-width:thin;scrollbar-color:#525252 transparent}
+  .icon-cell img{flex:0 1 auto;min-height:0}
+  .icon-cell .name,.icon-cell .note{flex:none}
+  .boss-panel::-webkit-scrollbar,.entries::-webkit-scrollbar,
+  #iconGrid::-webkit-scrollbar{width:8px}
+  .boss-panel::-webkit-scrollbar-thumb,.entries::-webkit-scrollbar-thumb,
+  #iconGrid::-webkit-scrollbar-thumb{background:#525252;border-radius:4px}
+  .boss-panel::-webkit-scrollbar-track,.entries::-webkit-scrollbar-track,
+  #iconGrid::-webkit-scrollbar-track{background:transparent}
+}
+/* Short windows: boss card images get an explicit height
+   derived from the card height (name + one-line note are
+   reserved first), instead of flex-shrinking into a sliver. */
+@media (min-width:1101px) and (max-height:780px){
+  .boss-cell{container-type:size}
+  .boss-cell img{flex:none;
+    height:min(38px,max(0px,calc(100cqh - 50px)))}
+  .boss-cell .name{min-height:0}
+  .boss-cell .note{align-self:stretch;max-width:100%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+/* Very short windows: the header stops reserving the hidden
+   toolbar panel's height (that reserve alone could eat a
+   third of a 450px window and crush the boss cards), controls
+   compact a step, height moves from the boss grid to the
+   lower panels, and boss cards keep image + name only (the
+   candidate note is repeated in the panel below). Cards get
+   a 60px row floor and the grid scrolls past that instead of
+   clipping text. */
+@media (min-width:1101px) and (max-height:560px){
+  .toolbar-panel.hidden{display:none}
+  .tabs{padding:4px 0}
+  .tab{min-height:40px;padding:4px 16px}
+  .filters,.boss-bar{padding:4px 0 4px 16px}
+  .preset-btn,.filter-chip,.filter-clear,.filter-more,
+  .boss-bar-value{min-height:36px}
+  .filter-src a{padding:4px}
+  #bossGrid{flex:.78 1 0;overflow-y:auto;overflow-x:hidden;
+    overscroll-behavior:contain;
+    grid-template-rows:repeat(2,minmax(60px,1fr));
+    scrollbar-width:thin;scrollbar-color:#525252 transparent}
+  #bossGrid::-webkit-scrollbar{width:8px}
+  #bossGrid::-webkit-scrollbar-thumb{background:#525252;border-radius:4px}
+  #bossGrid::-webkit-scrollbar-track{background:transparent}
+  .boss-lower{flex:1.22 1 0}
+  .boss-cell{padding:6px 12px}
+  .boss-cell img{width:min(58%,120px,14vh);
+    height:min(32px,max(0px,calc(100cqh - 30px)))}
+  .boss-cell .name{align-self:stretch;max-width:100%;margin-top:4px;
+    font-size:15px;line-height:20px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .boss-cell .note{display:none}
+  .result-label{min-width:0}
+  .nightlord{min-width:96px}
+  .weak{min-width:88px}
+  .evt-name{min-width:96px}
+  .detail-head{min-height:48px;padding:2px 16px}
+  .jump{padding:4px 16px 8px}
+  .jump button{height:48px}
+  .jump button img{height:24px;width:24px}
+}
+@media (min-width:1101px) and (max-height:440px){
+  .boss-cell{padding:4px 12px}
+  .boss-cell img{width:min(52%,96px,12vh);
+    height:min(28px,max(0px,calc(100cqh - 28px)))}
+  .boss-cell .name{font-size:14px;line-height:18px}
+}
+
 </style>
 </head>
 <body>
@@ -1536,6 +1630,10 @@ BOSS.forEach(function(b,i){
     +'<span class="note">'+esc(b.rows.map(function(r){return r[1];}).join("・"))+"</span>";
   btn.addEventListener("click",function(){
     bossState.idx=i; bossState.bossPicked=true; bossState.resist=null; renderBoss();
+    /* A new boss starts its candidate panel at the top (result
+       first); candidate taps keep the scroll where it is. */
+    var candPanel=document.querySelector(".boss-panel.cand");
+    if(candPanel) candPanel.scrollTop=0;
     if(!bossState.evtPicked)
       jumpGuide(document.getElementById("raidPanel"));
   });
